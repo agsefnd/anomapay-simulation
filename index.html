@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AnomaPay Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin-fast {
+            animation: spin 1s linear infinite;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+        body {
+            background-image: url('anomapay.png');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            min-height: 100vh;
+            font-family: sans-serif;
+            color: white;
+        }
+        #root {
+            background-color: rgba(0, 0, 0, 0.6);
+            min-height: 100vh;
+            padding-bottom: 3rem;
+        }
+    </style>
+</head>
+<body class="font-sans min-h-screen">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        const initialBalances = {
+            'AVAX': 100.50,
+            'ETH': 0.5,
+            'BNB': 1.2,
+            'SOL': 5,
+            'USDT': 250,
+            'USDC': 150
+        };
+
+        const initialTransactions = [
+            { id: 1, type: 'received', amount: 50.00, date: '2023-06-15', anonymous: true, coin: 'AVAX' },
+            { id: 2, type: 'sent', amount: 25.75, date: '2023-06-10', anonymous: true, coin: 'AVAX' },
+            { id: 3, type: 'received', amount: 75.25, date: '2023-06-05', anonymous: false, coin: 'ETH' }
+        ];
+
+        const ADDRESS_EXAMPLE = "akj389a7dz62hke91kjamna0x72mhc47dyqguzp48n0xqbyv89a7dz62hke91k";
+
+        const coinOptions = ['AVAX', 'ETH', 'BNB', 'SOL', 'USDT', 'USDC'];
+
+        // Extracted Components
+        function Header() {
+            return (
+                <header className="text-center mb-12">
+                    <h1 className="text-5xl font-extrabold text-[#E50914] drop-shadow-lg">AnomaPay</h1>
+                    <p className="text-[#F5F5F5] opacity-80 max-w-2xl mx-auto mt-4">
+                        An anonymous payment protocol that enables private transactions without compromising security.
+                    </p>
+                </header>
+            );
+        }
+
+        function TabNavigation({ activeTab, setActiveTab }) {
+            const tabs = [
+                { id: 'home', label: 'Home', icon: 'fas fa-home' },
+                { id: 'send', label: 'Send', icon: 'fas fa-paper-plane' },
+                { id: 'receive', label: 'Receive', icon: 'fas fa-download' },
+                { id: 'history', label: 'History', icon: 'fas fa-history' },
+            ];
+            return (
+                <div className="flex bg-[#333] rounded-xl p-1 mb-8 shadow-inner">
+                    {tabs.map(tab => (
+                        <button
+                            key={tab.id}
+                            className={`flex-1 py-3 px-4 rounded-xl text-center transition-colors font-medium ${activeTab === tab.id ? 'bg-[#E50914] text-white' : 'text-[#F5F5F5] hover:bg-[#444]'}`}
+                            onClick={() => setActiveTab(tab.id)}
+                        >
+                            <i className={`${tab.icon} mr-2`}></i> {tab.label}
+                        </button>
+                    ))}
+                </div>
+            );
+        }
+
+        function HomeContent({ balances }) {
+            return (
+                <div className="text-center">
+                    <h2 className="text-4xl font-bold mb-6 text-[#E50914]">Welcome to AnomaPay</h2>
+                    <p className="text-[#F5F5F5] mb-8 max-w-xl mx-auto opacity-90">
+                        Manage your balance and make anonymous transactions with ease. Security, speed, and privacy are our top priorities.
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {Object.entries(balances).map(([coin, balance]) => (
+                            <div key={coin} className="bg-[#333] rounded-2xl p-6 shadow-xl border border-[#444]">
+                                <p className="text-white opacity-60">{coin} Balance</p>
+                                <p className="text-3xl font-extrabold text-[#E50914] mt-2">
+                                    {balance.toFixed(coin.includes('USDT') || coin.includes('USDC') ? 2 : 4)}
+                                </p>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+
+        function SendForm({ sendAmount, setSendAmount, isAnonymous, setIsAnonymous, processTransaction, balances, selectedCoin, setSelectedCoin }) {
+            return (
+                <div>
+                    <h2 className="text-3xl font-bold mb-6 text-[#E50914]">Send Payment</h2>
+                    <div className="space-y-6">
+                        <div>
+                            <label className="block text-[#F5F5F5] opacity-80 mb-2">Select Coin</label>
+                            <select
+                                className="w-full bg-[#333] text-white rounded-xl py-3 px-4 border border-[#444] focus:outline-none focus:ring-2 focus:ring-[#E50914]"
+                                value={selectedCoin}
+                                onChange={(e) => setSelectedCoin(e.target.value)}
+                            >
+                                {coinOptions.map(coin => <option key={coin} value={coin}>{coin}</option>)}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-[#F5F5F5] opacity-80 mb-2">Amount</label>
+                            <div className="relative">
+                                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[#F5F5F5] opacity-60">
+                                    {selectedCoin === 'USDT' || selectedCoin === 'USDC' ? '$' : ''}
+                                </span>
+                                <input
+                                    type="number"
+                                    className="w-full bg-[#333] text-white rounded-xl py-3 pl-8 pr-4 border border-[#444] focus:outline-none focus:ring-2 focus:ring-[#E50914]"
+                                    placeholder="0.00"
+                                    value={sendAmount}
+                                    onChange={(e) => setSendAmount(e.target.value)}
+                                />
+                            </div>
+                            <p className="mt-2 text-sm text-gray-400">Current balance: {balances[selectedCoin].toFixed(selectedCoin.includes('USDT') || selectedCoin.includes('USDC') ? 2 : 4)} {selectedCoin}</p>
+                        </div>
+                        <div>
+                            <label className="block text-[#F5F5F5] opacity-80 mb-2">Recipient (Optional)</label>
+                            <input
+                                type="text"
+                                className="w-full bg-[#333] text-white rounded-xl py-3 px-4 border border-[#444] focus:outline-none focus:ring-2 focus:ring-[#E50914]"
+                                placeholder="Anonymous address or identity"
+                            />
+                        </div>
+                        <div className="flex items-center">
+                            <input
+                                type="checkbox"
+                                id="send-anonymous"
+                                className="mr-3 w-5 h-5 accent-[#E50914]"
+                                checked={isAnonymous}
+                                onChange={(e) => setIsAnonymous(e.target.checked)}
+                            />
+                            <label htmlFor="send-anonymous" className="text-[#F5F5F5] opacity-80">Anonymous Transaction</label>
+                        </div>
+                        <button
+                            className="w-full bg-[#E50914] py-4 rounded-xl font-bold text-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                            onClick={() => processTransaction('send', selectedCoin, sendAmount)}
+                            disabled={!sendAmount || parseFloat(sendAmount) <= 0 || parseFloat(sendAmount) > balances[selectedCoin]}
+                        >
+                            Send Now
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+
+        function ReceiveForm({ receiveAmount, setReceiveAmount, isAnonymous, setIsAnonymous, processTransaction, copyAddress, selectedCoin, setSelectedCoin }) {
+            return (
+                <div>
+                    <h2 className="text-3xl font-bold mb-6 text-[#E50914]">Receive Payment</h2>
+                    <div className="space-y-6">
+                        <div>
+                            <label className="block text-[#F5F5F5] opacity-80 mb-2">Select Coin</label>
+                            <select
+                                className="w-full bg-[#333] text-white rounded-xl py-3 px-4 border border-[#444] focus:outline-none focus:ring-2 focus:ring-[#E50914]"
+                                value={selectedCoin}
+                                onChange={(e) => setSelectedCoin(e.target.value)}
+                            >
+                                {coinOptions.map(coin => <option key={coin} value={coin}>{coin}</option>)}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-[#F5F5F5] opacity-80 mb-2">Amount</label>
+                            <div className="relative">
+                                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[#F5F5F5] opacity-60">
+                                    {selectedCoin === 'USDT' || selectedCoin === 'USDC' ? '$' : ''}
+                                </span>
+                                <input
+                                    type="number"
+                                    className="w-full bg-[#333] text-white rounded-xl py-3 pl-8 pr-4 border border-[#444] focus:outline-none focus:ring-2 focus:ring-[#E50914]"
+                                    placeholder="0.00"
+                                    value={receiveAmount}
+                                    onChange={(e) => setReceiveAmount(e.target.value)}
+                                />
+                            </div>
+                        </div>
+                        <div>
+                            <label className="block text-[#F5F5F5] opacity-80 mb-2">Anonymous Receiving Address</label>
+                            <div className="bg-[#333] p-4 rounded-xl border border-[#444] break-words text-[#F5F5F5] opacity-80">
+                                {ADDRESS_EXAMPLE}
+                            </div>
+                            <button className="mt-2 text-[#E50914] font-medium hover:text-red-700 transition-colors" onClick={copyAddress}>
+                                <i className="fas fa-copy mr-2"></i> Copy Address
+                            </button>
+                        </div>
+                        <div className="flex items-center">
+                            <input
+                                type="checkbox"
+                                id="receive-anonymous"
+                                className="mr-3 w-5 h-5 accent-[#E50914]"
+                                checked={isAnonymous}
+                                onChange={(e) => setIsAnonymous(e.target.checked)}
+                            />
+                            <label htmlFor="receive-anonymous" className="text-[#F5F5F5] opacity-80">Receive Anonymously</label>
+                        </div>
+                        <button
+                            className="w-full bg-[#E50914] py-4 rounded-xl font-bold text-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                            onClick={() => processTransaction('receive', selectedCoin, receiveAmount)}
+                            disabled={!receiveAmount || parseFloat(receiveAmount) <= 0}
+                        >
+                            Create Payment Request
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+
+        function HistoryList({ transactions }) {
+            return (
+                <div>
+                    <h2 className="text-3xl font-bold mb-6 text-[#E50914]">Transaction History</h2>
+                    <div className="space-y-4">
+                        {transactions.length === 0 ? (
+                             <p className="text-center text-gray-400 italic">No transactions yet.</p>
+                        ) : (
+                            transactions.map(transaction => (
+                                <div key={transaction.id} className="flex justify-between items-center p-4 bg-[#333] rounded-xl border border-[#444] shadow-md animate-fade-in">
+                                    <div className="flex items-center">
+                                        <div className={`p-3 rounded-full mr-4 ${transaction.type === 'sent' ? 'bg-red-500/20 text-[#E50914]' : 'bg-green-500/20 text-green-400'}`}>
+                                            <i className={`fas ${transaction.type === 'sent' ? 'fa-arrow-up' : 'fa-arrow-down'}`}></i>
+                                        </div>
+                                        <div>
+                                            <p className="font-medium text-white">{transaction.type === 'sent' ? 'Sent' : 'Received'}</p>
+                                            <p className="text-sm text-gray-400">{transaction.date}</p>
+                                        </div>
+                                    </div>
+                                    <div className="text-right">
+                                        <p className={transaction.type === 'sent' ? 'text-[#E50914] font-bold' : 'text-green-400 font-bold'}>
+                                            {transaction.type === 'sent' ? '-' : '+'}{transaction.amount.toFixed(transaction.coin.includes('USDT') || transaction.coin.includes('USDC') ? 2 : 4)} {transaction.coin}
+                                        </p>
+                                        <p className="text-sm text-gray-400">
+                                            {transaction.anonymous ? (
+                                                <span><i className="fas fa-user-secret mr-1"></i> Anonymous</span>
+                                            ) : (
+                                                <span>Identified</span>
+                                            )}
+                                        </p>
+                                    </div>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        function ProcessingModal({ isProcessing, processingProgress, activeTab, selectedCoin }) {
+            if (!isProcessing) return null;
+
+            return (
+                <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
+                    <div className="bg-[#1A1A1A] border border-[#E50914] rounded-2xl p-8 max-w-md w-full mx-4 shadow-2xl">
+                        <h3 className="text-3xl font-bold mb-4 text-center text-[#E50914]">Processing Transaction</h3>
+                        <p className="text-gray-400 text-center mb-6">
+                            {activeTab === 'send' ? `Sending ${selectedCoin} anonymously...` : `Creating an anonymous ${selectedCoin} request...`}
+                        </p>
+                        <div className="w-full bg-[#333] rounded-full h-3 mb-6">
+                            <div
+                                className="bg-[#E50914] h-3 rounded-full transition-all duration-100"
+                                style={{ width: `${processingProgress}%` }}
+                            ></div>
+                        </div>
+                        <div className="flex justify-between items-center text-center text-sm text-gray-400">
+                            <div className="flex flex-col items-center">
+                                <i className={`fas fa-lock text-xl ${processingProgress > 0 ? 'text-[#E50914]' : ''}`}></i>
+                                <p className="mt-2">Encryption</p>
+                            </div>
+                            <div className="flex flex-col items-center">
+                                <i className={`fas fa-user-secret text-xl ${processingProgress >= 30 ? 'text-[#E50914]' : ''}`}></i>
+                                <p className="mt-2">Anonymization</p>
+                            </div>
+                            <div className="flex flex-col items-center">
+                                <i className={`fas fa-bolt text-xl ${processingProgress >= 60 ? 'text-[#E50914]' : ''}`}></i>
+                                <p className="mt-2">Network Process</p>
+                            </div>
+                            <div className="flex flex-col items-center">
+                                <i className={`fas fa-check-circle text-xl ${processingProgress >= 90 ? 'text-[#E50914]' : ''}`}></i>
+                                <p className="mt-2">Confirmation</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function Toast({ toast }) {
+            if (!toast.message) return null;
+
+            return (
+                <div className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-[#333] text-white py-3 px-6 rounded-lg shadow-lg z-50 animate-fade-in">
+                    <p className="flex items-center">
+                        <i className={`fas ${toast.icon} text-[#E50914] mr-2`}></i> {toast.message}
+                    </p>
+                </div>
+            );
+        }
+
+        // Main Application Component
+        function App() {
+            const [activeTab, setActiveTab] = useState('home');
+            const [balances, setBalances] = useState(initialBalances);
+            const [transactions, setTransactions] = useState(initialTransactions);
+            const [sendAmount, setSendAmount] = useState('');
+            const [receiveAmount, setReceiveAmount] = useState('');
+            const [isAnonymous, setIsAnonymous] = useState(true);
+            const [isProcessing, setIsProcessing] = useState(false);
+            const [processingProgress, setProcessingProgress] = useState(0);
+            const [selectedCoin, setSelectedCoin] = useState('AVAX');
+            const [toast, setToast] = useState({ message: '', icon: '' });
+            const timeoutRef = useRef(null);
+
+            const showToast = (message, icon = 'fa-info-circle') => {
+                clearTimeout(timeoutRef.current);
+                setToast({ message, icon });
+                timeoutRef.current = setTimeout(() => {
+                    setToast({ message: '', icon: '' });
+                }, 3000);
+            };
+
+            const processTransaction = (type, coin, amount) => {
+                const parsedAmount = parseFloat(amount);
+                if (type === 'send' && (parsedAmount <= 0 || parsedAmount > balances[coin] || !amount)) {
+                    showToast('Invalid amount or insufficient balance!', 'fa-exclamation-triangle');
+                    return;
+                }
+                if (type === 'receive' && (parsedAmount <= 0 || !amount)) {
+                    showToast('Invalid amount!', 'fa-exclamation-triangle');
+                    return;
+                }
+
+                setIsProcessing(true);
+                setProcessingProgress(0);
+
+                const interval = setInterval(() => {
+                    setProcessingProgress(prev => {
+                        if (prev >= 100) {
+                            clearInterval(interval);
+                            setIsProcessing(false);
+
+                            const newTransaction = {
+                                id: transactions.length + 1,
+                                type: type,
+                                amount: parsedAmount,
+                                date: new Date().toISOString().split('T')[0],
+                                anonymous: isAnonymous,
+                                coin: coin
+                            };
+
+                            setTransactions(prevTransactions => [newTransaction, ...prevTransactions]);
+
+                            const updatedBalances = { ...balances };
+                            if (type === 'send') {
+                                updatedBalances[coin] -= parsedAmount;
+                            } else {
+                                updatedBalances[coin] += parsedAmount;
+                            }
+                            setBalances(updatedBalances);
+
+                            setSendAmount('');
+                            setReceiveAmount('');
+                            
+                            showToast(type === 'send' ? 'Payment sent successfully!' : 'Payment request created successfully!', 'fa-check-circle');
+                            
+                            return 100;
+                        }
+                        return prev + 10;
+                    });
+                }, 100);
+            };
+
+            const copyAddress = async () => {
+                try {
+                    await navigator.clipboard.writeText(ADDRESS_EXAMPLE);
+                    showToast('Address copied successfully!', 'fa-copy');
+                } catch (err) {
+                    showToast('Failed to copy address.', 'fa-times-circle');
+                }
+            };
+            
+            return (
+                <div className="container mx-auto px-4 py-8">
+                    <Header />
+                    <TabNavigation activeTab={activeTab} setActiveTab={setActiveTab} />
+                    <div className="bg-[#1A1A1A] p-6 mb-8 border border-[#333] rounded-2xl shadow-2xl">
+                        {activeTab === 'home' && <HomeContent balances={balances} />}
+                        {activeTab === 'send' && (
+                            <SendForm
+                                sendAmount={sendAmount}
+                                setSendAmount={setSendAmount}
+                                isAnonymous={isAnonymous}
+                                setIsAnonymous={setIsAnonymous}
+                                processTransaction={processTransaction}
+                                balances={balances}
+                                selectedCoin={selectedCoin}
+                                setSelectedCoin={setSelectedCoin}
+                            />
+                        )}
+                        {activeTab === 'receive' && (
+                            <ReceiveForm
+                                receiveAmount={receiveAmount}
+                                setReceiveAmount={setReceiveAmount}
+                                isAnonymous={isAnonymous}
+                                setIsAnonymous={setIsAnonymous}
+                                processTransaction={processTransaction}
+                                copyAddress={copyAddress}
+                                selectedCoin={selectedCoin}
+                                setSelectedCoin={setSelectedCoin}
+                            />
+                        )}
+                        {activeTab === 'history' && <HistoryList transactions={transactions} />}
+                    </div>
+                    <ProcessingModal isProcessing={isProcessing} processingProgress={processingProgress} activeTab={activeTab} selectedCoin={selectedCoin} />
+                    <Toast toast={toast} />
+                </div>
+            );
+        }
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
